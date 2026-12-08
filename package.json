@@ -1,0 +1,37 @@
+{
+  "name": "hlid",
+  "version": "0.1.0",
+  "description": "Read-only LLM agent that produces a grounded security review report for a codebase",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "smoke": "tsx scripts/smokeProvider.ts",
+    "demo": "npm run fetch-target && tsx src/index.ts --workspace targets/NodeGoat --out out/nodegoat/report.md --budget 2.00",
+    "fetch-target": "bash scripts/fetchTarget.sh",
+    "demo:fixture": "tsx src/index.ts --workspace tests/fixtures/sample-api --out out/sample-api/report.md --budget 0.50"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "dotenv": "^18.0.10",
+    "openai": "^7.65.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@stylistic/eslint-plugin": "^6.0.1",
+    "@types/node": "^22.19.0",
+    "eslint": "^10.15.0",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,334 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-29T12:08:45.854Z",
+  "workspace": "targets/NodeGoat",
+  "attackSurface": {
+    "projectOverview": {
+      "languages": [
+        {
+          "evidence": [
+            {
+              "filePath": "server.js",
+              "startLine": 1,
+              "endLine": 16,
+              "excerpt": "const express = require(\"express\");"
+            }
+          ],
+          "claim": "JavaScript (Node.js) server code with HTML/swig templates",
+          "supportingCallIds": [
+            "tool-2"
+          ]
+        }
+      ],
+      "frameworksAndRuntimes": [
+        {
+          "evidence": [
+            {
+              "filePath": "package.json",
+              "startLine": 7,
+              "endLine": 23,
+              "excerpt": "\"express\": \"^4.13.4\","
+            }
+          ],
+          "claim": "Express 4 with express-session, swig templates via consolidate, MongoDB driver 2.x",
+          "supportingCallIds": [
+            "tool-3"
+          ]
+        }
+      ],
+      "howItRuns": [
+        {
+          "evidence": [
+            {
+              "filePath": "package.json",
+              "startLine": 29,
+              "endLine": 29,
+              "excerpt": "\"start\": \"node server.js\","
+            },
+            {
+              "filePath": "config/env/all.js",
+              "startLine": 2,
+              "endLine": 3,
+              "excerpt": "const port = process.env.PORT || 4000;"
+            },
+            {
+              "filePath": "server.js",
+              "startLine": 145,
+              "endLine": 145,
+              "excerpt": "http.createServer(app).listen(port, () => {"
+            }
+          ],
+          "claim": "`npm start` runs `node server.js`. The app connects to MongoDB (MONGODB_URI or localhost default) and serves plain HTTP on PORT (default 4000).",
+          "supportingCallIds": [
+            "tool-3",
+            "tool-4",
+            "tool-2"
+          ]
+        }
+      ]
+    },
+    "entryPoints": [
+      {
+        "evidence": [
+          {
+            "filePath": "app/routes/index.js",
+            "startLine": 30,
+            "endLine": 79,
+            "excerpt": "app.get(\"/allocations/:userId\", isLoggedIn, allocationsHandler.displayAllocations);"
+          }
+        ],
+        "claim": "HTTP routes: login/signup/logout, profile, contributions, benefits, allocations/:userId, memos, /learn redirect, research, and a tutorial router. Most are behind a session-only isLoggedIn check.",
+        "supportingCallIds": [
+          "tool-5"
+        ]
+      },
+      {
+        "evidence": [
+          {
+            "filePath": "app/routes/research.js",
+            "startLine": 15,
+            "endLine": 16,
+            "excerpt": "const url = req.query.url + req.query.symbol;"
+          }
+        ],
+        "claim": "/research makes an outbound HTTP request to a URL built from query parameters (SSRF)",
+        "supportingCallIds": [
+          "tool-9"
+        ]
+      }
+    ],
+    "trustBoundaries": [
+      {
+        "evidence": [
+          {
+            "filePath": "app/routes/contributions.js",
+            "startLine": 32,
+            "endLine": 32,
+            "excerpt": "const preTax = eval(req.body.preTax);"
+          },
+          {
+            "filePath": "app/routes/index.js",
+            "startLine": 55,
+            "endLine": 56,
+            "excerpt": "app.get(\"/benefits\", isLoggedIn, benefitsHandler.displayBenefits);"
+          },
+          {
+            "filePath": "app/data/allocations-dao.js",
+            "startLine": 77,
+            "endLine": 79,
+            "excerpt": "$where: `this.userId == ${parsedUserId} && this.stocks > '${threshold}'`"
+          }
+        ],
+        "claim": "Request body and query values reach eval(), a Mongo $where expression, a redirect and an outbound fetch with no sanitization. isLoggedIn only checks that session.userId exists. The admin check is not applied to /benefits.",
+        "supportingCallIds": [
+          "tool-8",
+          "tool-5",
+          "tool-10"
+        ]
+      }
+    ],
+    "secretsAndConfig": [
+      {
+        "evidence": [
+          {
+            "filePath": "config/env/all.js",
+            "startLine": 2,
+            "endLine": 9,
+            "excerpt": "cookieSecret: \"session_cookie_secret_key_here\","
+          }
+        ],
+        "claim": "The cookie secret and crypto key are hardcoded in config/env/all.js. The DB URI and port come from environment variables.",
+        "supportingCallIds": [
+          "tool-4"
+        ]
+      }
+    ],
+    "dependencies": [
+      {
+        "evidence": [
+          {
+            "filePath": "package.json",
+            "startLine": 7,
+            "endLine": 27,
+            "excerpt": "\"marked\": \"0.3.5\","
+          },
+          {
+            "filePath": "server.js",
+            "startLine": 7,
+            "endLine": 10,
+            "excerpt": "// const csrf = require('csurf');"
+          }
+        ],
+        "claim": "Dependencies are deliberately outdated or pinned to old versions (marked 0.3.5, needle 2.2.4, bcrypt-nodejs, swig, mongodb 2.x). The manifest marks them as 'a9 insecure components'. helmet, csurf and dont-sniff-mimetype are installed but their use in server.js is commented out.",
+        "supportingCallIds": [
+          "tool-3",
+          "tool-2"
+        ]
+      }
+    ]
+  },
+  "observations": [
+    {
+      "evidence": [
+        {
+          "filePath": "app/routes/contributions.js",
+          "startLine": 30,
+          "endLine": 34,
+          "excerpt": "const preTax = eval(req.body.preTax);\nconst afterTax = eval(req.body.afterTax);\nconst roth = eval(req.body.roth);"
+        }
+      ],
+      "title": "eval() on request body fields (server-side code injection)",
+      "category": "risky-pattern",
+      "confidence": "high",
+      "summary": "POST /contributions passes req.body.preTax, afterTax and roth directly to eval(). The check that follows only tests the result for NaN and range, not the input.",
+      "impactAndContext": "Any logged-in user can run arbitrary JavaScript in the Node process. That gives access to the DB connection, the filesystem and the environment. The code comments call it intentional (NodeGoat training app). The commented-out parseInt is the fix.",
+      "id": "OBS-1",
+      "supportingCallIds": [
+        "tool-8"
+      ]
+    },
+    {
+      "evidence": [
+        {
+          "filePath": "app/data/allocations-dao.js",
+          "startLine": 77,
+          "endLine": 79,
+          "excerpt": "$where: `this.userId == ${parsedUserId} && this.stocks > '${threshold}'`"
+        },
+        {
+          "filePath": "app/routes/allocations.js",
+          "startLine": 16,
+          "endLine": 21,
+          "excerpt": "const {\n            userId\n        } = req.params;"
+        }
+      ],
+      "title": "NoSQL/JS injection via $where with unsanitized threshold, plus IDOR on userId",
+      "category": "risky-pattern",
+      "confidence": "high",
+      "summary": "The `threshold` query parameter is interpolated into a MongoDB $where JavaScript expression. The route also takes userId from the URL path instead of the session.",
+      "impactAndContext": "An authenticated user can inject JavaScript into the DB query. That allows data exfiltration, tautologies and DoS. Changing :userId lets them read other users' allocations (IDOR).",
+      "id": "OBS-2",
+      "supportingCallIds": [
+        "tool-10",
+        "tool-12"
+      ]
+    },
+    {
+      "evidence": [
+        {
+          "filePath": "app/routes/research.js",
+          "startLine": 14,
+          "endLine": 28,
+          "excerpt": "const url = req.query.url + req.query.symbol;\n            return needle.get(url, (error, newResponse, body) => {"
+        },
+        {
+          "filePath": "app/routes/index.js",
+          "startLine": 70,
+          "endLine": 73,
+          "excerpt": "return res.redirect(req.query.url);"
+        }
+      ],
+      "title": "SSRF and open redirect from user-supplied URLs",
+      "category": "missing-validation",
+      "confidence": "high",
+      "summary": "/research builds a URL from the req.query.url and req.query.symbol parameters, fetches it with needle, and writes the response body back to the client. /learn redirects to req.query.url without validation.",
+      "impactAndContext": "An authenticated user can make the server request internal hosts or cloud metadata endpoints and read the responses. The body is returned with Content-Type text/html, so remote content is also reflected. The open redirect can be used for phishing.",
+      "id": "OBS-3",
+      "supportingCallIds": [
+        "tool-9",
+        "tool-5"
+      ]
+    },
+    {
+      "evidence": [
+        {
+          "filePath": "app/data/user-dao.js",
+          "startLine": 25,
+          "endLine": 25,
+          "excerpt": "password //received from request param"
+        },
+        {
+          "filePath": "app/data/user-dao.js",
+          "startLine": 61,
+          "endLine": 61,
+          "excerpt": "return fromDB === fromUser;"
+        },
+        {
+          "filePath": "app/routes/session.js",
+          "startLine": 116,
+          "endLine": 116,
+          "excerpt": "req.session.userId = user._id;"
+        }
+      ],
+      "title": "Plaintext password storage and comparison, user enumeration, no session regeneration",
+      "category": "risky-pattern",
+      "confidence": "high",
+      "summary": "Passwords are stored as received and compared with ===. Login returns separate \"Invalid username\" and \"Invalid password\" messages. The session ID is not regenerated on login.",
+      "impactAndContext": "A DB leak exposes every password in plaintext. Attackers can enumerate valid usernames. Session fixation is possible. The password policy is only 1-20 characters.",
+      "id": "OBS-4",
+      "supportingCallIds": [
+        "tool-14",
+        "tool-7"
+      ]
+    },
+    {
+      "evidence": [
+        {
+          "filePath": "config/env/all.js",
+          "startLine": 8,
+          "endLine": 9,
+          "excerpt": "cookieSecret: \"session_cookie_secret_key_here\",\n    cryptoKey: \"a_secure_key_for_crypto_here\","
+        },
+        {
+          "filePath": "server.js",
+          "startLine": 78,
+          "endLine": 85,
+          "excerpt": "secret: cookieSecret,"
+        },
+        {
+          "filePath": "server.js",
+          "startLine": 135,
+          "endLine": 142,
+          "excerpt": "autoescape: false"
+        },
+        {
+          "filePath": "server.js",
+          "startLine": 144,
+          "endLine": 145,
+          "excerpt": "http.createServer(app).listen(port"
+        }
+      ],
+      "title": "Hardcoded session/crypto secrets; security middleware disabled; autoescape off; HTTP only",
+      "category": "hardcoded-secret",
+      "confidence": "high",
+      "summary": "The cookie secret and crypto key are hardcoded in config/env/all.js. In server.js, helmet, csurf, cookie flags and HTTPS are commented out. Swig autoescape is disabled and the server listens over plain HTTP.",
+      "impactAndContext": "The known session secret allows cookie forgery or signature bypass. Without CSRF protection, HttpOnly/Secure flags or autoescaping, the app is exposed to CSRF, XSS and cookie theft. Traffic is sent in cleartext.",
+      "id": "OBS-5",
+      "supportingCallIds": [
+        "tool-4",
+        "tool-2"
+      ]
+    }
+  ],
+  "checkedAreas": [
+    "server.js: middleware, session, templating and listener setup",
+    "package.json: dependencies and scripts",
+    "config/env/all.js: secrets and configuration",
+    "app/routes/index.js: route table and auth middleware",
+    "app/routes/session.js (lines 1-200): login, signup, session handling",
+    "app/routes/contributions.js, research.js, allocations.js, profile.js",
+    "app/data/user-dao.js and allocations-dao.js",
+    "Not read: remaining DAOs and routes (memos, benefits, tutorial, error), the second half of session.js, Dockerfile, CI workflows, and the checked-in artifacts/cert/server.key"
+  ],
+  "stopMetadata": {
+    "stoppedReason": "completed",
+    "stopDetail": "Agent submitted a fully grounded report",
+    "stepsExecuted": 5,
+    "durationMs": 28442,
+    "costUsd": 0.11423720000000001,
+    "costKnown": true,
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "failures": []
+  }
+}
