@@ -120,6 +120,67 @@ If the model cites a line it never read, it gets this back instead and has to tr
 evidence does not match lines you have read... read them first with read_file
 ```
 
+## Sample output
+
+Real excerpts from the NodeGoat run. Full files are in [`samples/nodegoat/`](samples/nodegoat/).
+
+**report.md**
+
+```markdown
+# Security review: NodeGoat
+
+| Status | Completed |
+| Model | anthropic / claude-sonnet-5-5 |
+| Steps | 5 |
+| Cost | $0.1142 |
+| Duration | 28.4s |
+
+## 1. Attack surface map
+**Entry points**
+- /research makes an outbound HTTP request to a URL built from query
+  parameters (SSRF) — `app/routes/research.js:15-16` _(read by tool-9)_
+
+## 2. Observations (5)
+### OBS-1 · eval() on request body fields (server-side code injection)
+**Category:** risky-pattern · **Confidence:** high · **Supported by:** tool-8
+
+POST /contributions passes req.body.preTax, afterTax and roth directly to eval()...
+**Evidence**
+- `app/routes/contributions.js:30-34`
+```
+
+**report.json** (trimmed)
+
+```json
+{
+  "schemaVersion": 1,
+  "attackSurface": {
+    "entryPoints": [{
+      "claim": "HTTP routes: login/signup/logout, profile, contributions... Most are behind a session-only isLoggedIn check.",
+      "evidence": [{ "filePath": "app/routes/index.js", "startLine": 30, "endLine": 79 }],
+      "supportingCallIds": ["tool-5"]
+    }]
+  },
+  "observations": [{ "id": "OBS-1", "title": "eval() on request body fields...", "supportingCallIds": ["tool-8"] }],
+  "stopMetadata": {
+    "stoppedReason": "completed", "stepsExecuted": 5, "durationMs": 28442,
+    "costUsd": 0.1142, "provider": "anthropic", "model": "claude-sonnet-5-5", "failures": []
+  }
+}
+```
+
+**trajectory.jsonl** (one event per line, trimmed)
+
+```jsonl
+{"seq":12,"step":2,"callId":"llm-6","type":"llm_request"}
+{"seq":13,"step":2,"callId":"llm-6","type":"llm_response","attempt":1,"tokensIn":11409,"tokensOut":213,"costUsd":0.0163,"latencyMs":1577}
+{"seq":16,"step":2,"callId":"tool-8","parentCallId":"llm-6","type":"tool_call","payload":{"name":"read_file","input":{"path":"app/routes/contributions.js"}}}
+{"seq":17,"step":2,"callId":"tool-8","parentCallId":"llm-6","type":"tool_result","payload":{"name":"read_file","content":"File app/routes/contributions.js (lines 1-80 of 80):\n1| const ContributionsDAO = ..."}}
+{"seq":46,"step":5,"callId":"stop","type":"stop_condition","payload":{"reason":"completed","detail":"Agent submitted a fully grounded report","observations":5}}
+```
+
+`tool-8` is the same id you see in OBS-1, so any finding traces back to the exact read that proves it.
+
 ## The report
 
 The model never writes the report. It fills in two tool schemas, and Hlid builds the report from them.
