@@ -1,5 +1,6 @@
 # Hlid 🛡️
 
+[![CI](https://github.com/Michael-Uzan/hlid/actions/workflows/ci.yml/badge.svg)](https://github.com/Michael-Uzan/hlid/actions/workflows/ci.yml)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![Node 22](https://img.shields.io/badge/Node-22-339933?logo=nodedotjs&logoColor=white)
 ![Zod](https://img.shields.io/badge/Zod-3E67B1?logo=zod&logoColor=white)
